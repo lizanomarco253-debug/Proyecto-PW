@@ -143,7 +143,7 @@ contempla su estado vacío.
 almacenan cifradas. Los servicios responden con los códigos HTTP que corresponden.
 
 **Código**. Organizado por capas: sin acceso a datos en los controladores ni consultas dentro de los
-componentes de interfaz. La conexión local a PostgreSQL se configura en `backend/src/config/database.js`,
+componentes de interfaz. La conexión a PostgreSQL se configura en `backend/src/config/database.js` (lee `DATABASE_URL`),
 siguiendo el modelo del curso.
 
 ### Tecnologías
@@ -162,37 +162,37 @@ scaffolding de APIs). Se puede utilizar librerías de componentes como Material 
 
 ### Estructura del repositorio
 
-El proyecto se divide en dos aplicaciones independientes:
+El proyecto se divide en dos aplicaciones independientes, cada una desplegada como un proyecto distinto en Vercel:
 
 ```text
 Proyecto-PW/
-├── backend/            # API REST con Express, Sequelize y PostgreSQL
-│   ├── app.js
-│   ├── index.js
-│   ├── seed.js
-│   ├── sql/schema.sql
-│   └── src/
+├── backend/            # API REST con Express, Sequelize y PostgreSQL (Neon)
+│   ├── app.js          # Aplicación Express (entrada que usa Vercel)
+│   ├── index.js        # Arranque local: sincroniza tablas y levanta el puerto 3005
+│   ├── migrate.js      # Carga los datos semilla (npm run migrate)
+│   ├── .env.example    # Plantilla de la variable DATABASE_URL
+│   ├── tests/          # Archivos .http para probar el API (REST Client)
+│   └── src/            # config, models, repositories (RepositoryBase), services, controllers, routes
 └── frontend/           # Aplicación React con Vite
-    ├── index.html
-    ├── vite.config.js
-    └── src/
+    ├── vercel.json     # Redirige todas las rutas a index.html (SPA)
+    └── src/            # api.js apunta al API desplegado en producción
 ```
 
-- `backend/`: contiene las rutas `/api`, los modelos, repositorios, servicios, validaciones y datos semilla. Consulta `backend/README.md` para los endpoints, la conexión y la carga de datos.
-- `frontend/`: conserva la interfaz de la primera entrega. Las rutas `src/...` que se mencionan en esta guía son relativas a `frontend/src/`.
+### Ejecución local
 
-Antes de arrancar el backend, revisa `backend/src/config/database.js` y ajusta el usuario y la contraseña de PostgreSQL a los de tu equipo. La base `proyecto_pw_db` debe existir.
-
-Se necesitan dos terminales. En la primera se levanta el backend:
+1. Copia `backend/.env.example` como `backend/.env` y coloca la cadena de conexión de Neon (`DATABASE_URL`). El archivo `.env` no se sube a GitHub. Sin `DATABASE_URL` se usa un PostgreSQL local (`proyecto_pw_db`).
+2. Backend (primera terminal):
 
 ```bash
 cd backend
 npm install
-npm run seed -- --force
+npm run migrate
 npm run dev
 ```
 
-En la segunda se levanta el frontend:
+`npm run migrate` crea las tablas que falten y carga los datos semilla si la base está vacía. Para borrar todo y volver a cargar los datos: `npm run migrate -- --force`.
+
+3. Frontend (segunda terminal):
 
 ```bash
 cd frontend
@@ -200,7 +200,19 @@ npm install
 npm run dev
 ```
 
-Vite abre el frontend en `http://localhost:5173` y este apunta al backend local `http://localhost:3005`. Si cambias el puerto del backend, actualiza `BASE_URL` en `frontend/src/api.js`.
+En desarrollo el frontend usa `http://localhost:3005`; en el build de producción usa la URL del API desplegado (constante `URL_PRODUCCION` en `frontend/src/api.js`, o la variable `VITE_API_URL` si se define en Vercel).
+
+### Despliegue en Vercel
+
+| Recurso | Configuración |
+| :--- | :--- |
+| Base de datos | Vercel › Storage › Neon (Serverless Postgres), plan Free |
+| API | Proyecto de Vercel con **Root Directory** `backend`, framework Express. Variable de entorno `DATABASE_URL` con la cadena de Neon |
+| Front | Proyecto de Vercel con **Root Directory** `frontend`, framework Vite (build `npm run build`, salida `dist`) |
+
+Al recibir la primera petición en Vercel, el API crea las tablas que falten (`sequelize.sync()`). Los datos se cargan una vez con `npm run migrate` desde una máquina con `backend/.env` apuntando a Neon. Las pruebas del API desplegado están en `backend/tests/*.http`.
+
+**Cuentas de prueba** (datos semilla): estudiante `mariana.quispe@aloe.ulima.edu.pe` / `ulima123`; empresa `empresa@andesperu.example` / `empresa123`.
 
 ### Organización del frontend
 
